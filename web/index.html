@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>FieldRover dashboard</title>
+    <style>
+      body { font-family: Arial, sans-serif; margin: 2rem; background: #0b1020; color: #dfe7ff; }
+      .panel { background: #141d33; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      button { margin-right: 0.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>FieldRover</h1>
+    <div class="panel">
+      <p>Use the arrow keys to drive. The browser sends teleop messages over WebSocket.</p>
+      <button id="estop">Emergency stop</button>
+      <button id="clear-estop">Clear emergency stop</button>
+      <button id="stow">Stow weeder</button>
+      <button id="auto">Automatic</button>
+    </div>
+    <div id="state" class="panel">Waiting for telemetry…</div>
+
+    <script>
+      const stateNode = document.getElementById('state');
+      const socket = new WebSocket(`ws://${location.host}/ws/teleop`);
+      let teleop = {linear: 0, angular: 0};
+
+      socket.addEventListener('message', (event) => {
+        const data = JSON.parse(event.data);
+        stateNode.textContent = JSON.stringify(data, null, 2);
+      });
+
+      function sendTeleop() {
+        if (socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify(teleop));
+        }
+      }
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'ArrowUp') teleop.linear = 1.0;
+        if (event.key === 'ArrowDown') teleop.linear = -1.0;
+        if (event.key === 'ArrowLeft') teleop.angular = -1.0;
+        if (event.key === 'ArrowRight') teleop.angular = 1.0;
+        sendTeleop();
+      });
+
+      document.addEventListener('keyup', (event) => {
+        if (['ArrowUp', 'ArrowDown'].includes(event.key)) teleop.linear = 0.0;
+        if (['ArrowLeft', 'ArrowRight'].includes(event.key)) teleop.angular = 0.0;
+        sendTeleop();
+      });
+
+      document.getElementById('estop').addEventListener('click', () => fetch('/api/estop', {method: 'POST'}));
+      document.getElementById('clear-estop').addEventListener('click', () => fetch('/api/estop/clear', {method: 'POST'}));
+      document.getElementById('stow').addEventListener('click', () => fetch('/api/weeder/stow', {method: 'POST'}));
+      document.getElementById('auto').addEventListener('click', () => fetch('/api/weeder/auto', {method: 'POST'}));
+
+      setInterval(() => {
+        fetch('/api/status')
+          .then((res) => res.json())
+          .then((status) => {
+            stateNode.textContent = JSON.stringify(status, null, 2);
+          })
+          .catch((error) => console.warn(error));
+        sendTeleop();
+      }, 200);
+    </script>
+  </body>
+</html>

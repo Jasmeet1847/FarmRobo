@@ -1,0 +1,40 @@
+serial:
+  port: /dev/ttyUSB0
+  baud: 115200
+  command_hz: 20
+  mock: true
+drive:
+  max_linear: 1.0
+  max_angular: 1.0
+  deadband: 0.03
+  slew_rate: 2.5
+  invert_left: false
+  invert_right: false
+weeder:
+  enabled: true
+  work_speed: 0.7
+  min_work_speed: 0.15
+  max_work_angular: 0.35
+  lift_travel_s: 3.0
+  jam_current_ma: 9000
+  jam_debounce_s: 1.0
+  jam_reverse_s: 1.5
+  jam_retry_limit: 3
+coverage:
+  row_spacing_m: 1.2
+  tool_width_m: 0.7
+  target_speed_mps: 0.5
+  crop_safe_margin_m: 0.25
+sensors:
+  enabled: false
+  poll_interval_s: 5.0
+  mock: true
+  soil_probes: []
+  dht22_pin: 4
+telemetry:
+  db_path: data/telemetry.sqlite
+  retain_days: 30
+server:
+  host: 127.0.0.1
+  port: 8000
+  auth_token: ""
