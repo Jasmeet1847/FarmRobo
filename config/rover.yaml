@@ -1,8 +1,12 @@
 serial:
-  port: /dev/ttyUSB0
+  port: COM3
   baud: 115200
   command_hz: 20
-  mock: true
+  mock: false
+  ack_timeout_s: 0.5
+  reconnect_interval_s: 1.0
+  teleop_timeout_s: 1.0
+  watchdog_timeout_s: 1.5
 drive:
   max_linear: 1.0
   max_angular: 1.0
@@ -12,6 +16,7 @@ drive:
   invert_right: false
 weeder:
   enabled: true
+  output_configured: false
   work_speed: 0.7
   min_work_speed: 0.15
   max_work_angular: 0.35
@@ -36,5 +41,5 @@ telemetry:
   retain_days: 30
 server:
   host: 127.0.0.1
-  port: 8000
+  port: 8001
   auth_token: ""

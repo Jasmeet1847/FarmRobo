@@ -2,68 +2,431 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>FieldRover dashboard</title>
+    <title>FieldRover Dashboard</title>
     <style>
-      body { font-family: Arial, sans-serif; margin: 2rem; background: #0b1020; color: #dfe7ff; }
-      .panel { background: #141d33; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
-      button { margin-right: 0.5rem; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0b1020; color: #dfe7ff; padding: 2rem; }
+      
+      h1 { margin-bottom: 2rem; color: #fff; text-align: center; }
+      
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+      @media (max-width: 1024px) { .grid { grid-template-columns: 1fr; } }
+      
+      .panel { background: #141d33; padding: 1.5rem; border-radius: 12px; border: 1px solid #2a3d5a; }
+      .panel h2 { font-size: 1.1rem; margin-bottom: 1rem; color: #a0c4ff; border-bottom: 2px solid #2a3d5a; padding-bottom: 0.5rem; }
+      
+      .status-item { display: flex; justify-content: space-between; align-items: center; padding: 0.75rem; background: #0d1525; border-radius: 6px; margin-bottom: 0.5rem; }
+      .status-label { font-weight: 600; color: #a0c4ff; }
+      .status-value { text-align: right; }
+      
+      .status-ok { color: #4ade80; }
+      .status-error { color: #ef4444; }
+      .status-warning { color: #fbbf24; }
+      .status-neutral { color: #9ca3af; }
+      
+      .controls { display: flex; gap: 1rem; flex-wrap: wrap; }
+      button { padding: 0.75rem 1.5rem; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; transition: all 0.2s; }
+      button:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+      button:active { transform: translateY(0); }
+      
+      .btn-primary { background: #3b82f6; color: white; }
+      .btn-primary:hover { background: #2563eb; }
+      .btn-danger { background: #ef4444; color: white; }
+      .btn-danger:hover { background: #dc2626; }
+      .btn-success { background: #4ade80; color: #0b1020; }
+      .btn-success:hover { background: #22c55e; }
+      
+      .command-section { background: #0d1525; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+      .command-title { font-weight: 600; color: #60a5fa; margin-bottom: 0.5rem; }
+      .command-value { font-size: 1.2rem; color: #fff; }
+      
+      .telemetry-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+      
+      .info-box { background: #0d1525; padding: 1rem; border-radius: 6px; margin-top: 1rem; font-size: 0.9rem; }
+      .info-box p { margin: 0.5rem 0; }
+      
+      .connection-indicator { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 0.5rem; }
+      .connected { background: #4ade80; }
+      .disconnected { background: #ef4444; }
+      .connecting { background: #fbbf24; animation: pulse 1s infinite; }
+      
+      @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+      
+      .button-group { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+      .button-group button { flex: 1; min-width: 120px; }
     </style>
   </head>
   <body>
-    <h1>FieldRover</h1>
-    <div class="panel">
-      <p>Use the arrow keys to drive. The browser sends teleop messages over WebSocket.</p>
-      <button id="estop">Emergency stop</button>
-      <button id="clear-estop">Clear emergency stop</button>
-      <button id="stow">Stow weeder</button>
-      <button id="auto">Automatic</button>
+    <h1>🚜 FieldRover Control Dashboard</h1>
+    
+    <div class="grid">
+      <!-- Left Column: Command & Control -->
+      <div>
+        <!-- Connection Status -->
+        <div class="panel">
+          <h2>Connection Status</h2>
+          <div class="status-item">
+            <span class="status-label">WebSocket</span>
+            <span class="status-value"><span id="ws-indicator" class="connection-indicator connecting"></span><span id="ws-status">Connecting</span></span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Motor Link</span>
+            <span class="status-value"><span id="esp32-indicator" class="connection-indicator disconnected"></span><span id="esp32-status">Disconnected</span></span>
+          </div>
+        </div>
+
+        <!-- Current Command -->
+        <div class="panel">
+          <h2>Current Command</h2>
+          <div class="command-section">
+            <div class="command-title">Sent from UI:</div>
+            <div class="command-value" id="ui-command">Stop</div>
+          </div>
+          <div class="command-section">
+            <div class="command-title">ESP32 Response:</div>
+            <div class="command-value" id="esp32-response">Waiting...</div>
+          </div>
+        </div>
+
+        <!-- Movement Controls -->
+        <div class="panel">
+          <h2>Keyboard Controls</h2>
+          <div class="info-box">
+            <p><strong>Arrow Keys:</strong> Control direction</p>
+            <p>↑ Forward | ↓ Backward | ← Turn Left | → Turn Right</p>
+          </div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="panel">
+          <h2>Action Buttons</h2>
+          <div class="button-group">
+            <button class="btn-danger" id="estop">🛑 Emergency Stop</button>
+            <button class="btn-success" id="clear-estop">✓ Clear Stop</button>
+          </div>
+          <div class="button-group" style="margin-top: 0.75rem;">
+            <button class="btn-primary" id="stow">↓ Stow Weeder</button>
+            <button class="btn-primary" id="auto">🔄 Arm Weeder</button>
+          </div>
+          <div class="info-box">
+            <p>An ACK confirms command acceptance, not physical movement. The current firmware rejects rotary/lift activation because no outputs are configured.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right Column: Status & Telemetry -->
+      <div>
+        <!-- Motor Status -->
+        <div class="panel">
+          <h2>Motor Commands</h2>
+          <div class="status-item">
+            <span class="status-label">Left Motor</span>
+            <span class="status-value" id="left-motor">0.00</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Right Motor</span>
+            <span class="status-value" id="right-motor">0.00</span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Drive ACK</span>
+            <span class="status-value" id="drive-ack"><span class="status-warning">Waiting...</span></span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Weeder ACK</span>
+            <span class="status-value" id="weeder-ack"><span class="status-warning">Waiting...</span></span>
+          </div>
+        </div>
+
+        <!-- Telemetry -->
+        <div class="panel">
+          <h2>Telemetry</h2>
+          <div class="telemetry-grid">
+            <div class="status-item">
+              <span class="status-label">Battery</span>
+              <span class="status-value" id="vbat">--</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">Left Current</span>
+              <span class="status-value" id="left-current">--</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">Right Current</span>
+              <span class="status-value" id="right-current">--</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">Tool Current</span>
+              <span class="status-value" id="tool-current">--</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">Uptime</span>
+              <span class="status-value" id="uptime">--</span>
+            </div>
+            <div class="status-item">
+              <span class="status-label">E-Stop Active</span>
+              <span class="status-value" id="estop-active"><span class="status-ok">No</span></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- System Status -->
+        <div class="panel">
+          <h2>System Status</h2>
+          <div class="status-item">
+            <span class="status-label">All Commands ACK</span>
+            <span class="status-value" id="all-ack"><span class="status-warning">Pending</span></span>
+          </div>
+          <div class="status-item">
+            <span class="status-label">Last Error</span>
+            <span class="status-value" id="last-error">--</span>
+          </div>
+        </div>
+      </div>
     </div>
-    <div id="state" class="panel">Waiting for telemetry…</div>
 
     <script>
-      const stateNode = document.getElementById('state');
-      const socket = new WebSocket(`ws://${location.host}/ws/teleop`);
+      const socketProtocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const socket = new WebSocket(`${socketProtocol}//${location.host}/ws/teleop`);
+      const pressedKeys = new Set();
       let teleop = {linear: 0, angular: 0};
+      let keyboardCommand = 'Stop';
+      let lastAckTime = 0;
 
-      socket.addEventListener('message', (event) => {
-        const data = JSON.parse(event.data);
-        stateNode.textContent = JSON.stringify(data, null, 2);
-      });
+      // DOM Elements
+      const elements = {
+        wsStatus: document.getElementById('ws-status'),
+        wsIndicator: document.getElementById('ws-indicator'),
+        esp32Status: document.getElementById('esp32-status'),
+        esp32Indicator: document.getElementById('esp32-indicator'),
+        uiCommand: document.getElementById('ui-command'),
+        esp32Response: document.getElementById('esp32-response'),
+        leftMotor: document.getElementById('left-motor'),
+        rightMotor: document.getElementById('right-motor'),
+        driveAck: document.getElementById('drive-ack'),
+        weederAck: document.getElementById('weeder-ack'),
+        vbat: document.getElementById('vbat'),
+        leftCurrent: document.getElementById('left-current'),
+        rightCurrent: document.getElementById('right-current'),
+        toolCurrent: document.getElementById('tool-current'),
+        uptime: document.getElementById('uptime'),
+        estopActive: document.getElementById('estop-active'),
+        allAck: document.getElementById('all-ack'),
+        lastError: document.getElementById('last-error'),
+      };
 
-      function sendTeleop() {
+      function describeTeleop(values = teleop) {
+        const parts = [];
+        if (values.linear > 0.03) parts.push('Forward');
+        if (values.linear < -0.03) parts.push('Backward');
+        if (values.angular < -0.03) parts.push('Turn Left');
+        if (values.angular > 0.03) parts.push('Turn Right');
+        return parts.length ? parts.join(' + ') : 'Stop';
+      }
+
+      function transmitTeleop() {
+        const payload = {linear: Number(teleop.linear) || 0, angular: Number(teleop.angular) || 0};
         if (socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify(teleop));
+          socket.send(JSON.stringify(payload));
         }
       }
 
-      document.addEventListener('keydown', (event) => {
-        if (event.key === 'ArrowUp') teleop.linear = 1.0;
-        if (event.key === 'ArrowDown') teleop.linear = -1.0;
-        if (event.key === 'ArrowLeft') teleop.angular = -1.0;
-        if (event.key === 'ArrowRight') teleop.angular = 1.0;
+      function sendTeleop() {
+        keyboardCommand = describeTeleop(teleop);
+        elements.uiCommand.textContent = keyboardCommand;
+        setCommandResponse('Waiting for response...', 'warning');
+        transmitTeleop();
+      }
+
+      function updateTeleopFromKeys() {
+        let linear = 0;
+        let angular = 0;
+        if (pressedKeys.has('ArrowUp')) linear += 1.0;
+        if (pressedKeys.has('ArrowDown')) linear -= 1.0;
+        if (pressedKeys.has('ArrowLeft')) angular -= 1.0;
+        if (pressedKeys.has('ArrowRight')) angular += 1.0;
+        teleop = {linear, angular};
         sendTeleop();
+      }
+
+      function setStatus(element, isOk, text) {
+        element.className = `status-value ${isOk ? 'status-ok' : 'status-error'}`;
+        element.textContent = text;
+      }
+
+      function setCommandResponse(text, state = 'neutral') {
+        elements.esp32Response.className = `command-value status-${state}`;
+        elements.esp32Response.textContent = text;
+      }
+
+      function updateTelemetry(status) {
+        const telemetry = status.telemetry || {};
+        const esp32 = status.esp32 || {};
+        const drive = status.drive || {};
+        
+        // Motor commands
+        elements.leftMotor.textContent = (drive.left ?? 0).toFixed(2);
+        elements.rightMotor.textContent = (drive.right ?? 0).toFixed(2);
+
+        // ACK Status
+        const driveAck = esp32.drive_ack === true;
+        const weederAck = esp32.weeder_ack === true;
+        
+        setStatus(elements.driveAck, driveAck, driveAck ? '✓ Acknowledged' : '✗ ' + (esp32.drive_prompt || 'Failed'));
+        setStatus(elements.weederAck, weederAck, weederAck ? '✓ Acknowledged' : '✗ ' + (esp32.weeder_prompt || 'Failed'));
+
+        // Telemetry
+        const vbatV = ((telemetry.vbat_mv || 0) / 1000).toFixed(1);
+        elements.vbat.textContent = vbatV + 'V';
+        elements.leftCurrent.textContent = (telemetry.left_ma || 0) + ' mA';
+        elements.rightCurrent.textContent = (telemetry.right_ma || 0) + ' mA';
+        elements.toolCurrent.textContent = (telemetry.tool_ma || 0) + ' mA';
+        
+        const uptimeS = ((telemetry.uptime_ms || 0) / 1000).toFixed(1);
+        elements.uptime.textContent = uptimeS + 's';
+
+        // E-stop
+        const estopActive = telemetry.estop || false;
+        setStatus(elements.estopActive, !estopActive, estopActive ? 'YES - ACTIVE' : 'No');
+
+        // Overall status
+        const allAck = driveAck && weederAck;
+        setStatus(elements.allAck, allAck, allAck ? '✓ All OK' : '⚠ Waiting');
+      }
+
+      socket.addEventListener('message', (event) => {
+        try {
+          const data = JSON.parse(event.data);
+          lastAckTime = Date.now();
+          
+          // Update ESP32 response
+          if (data.ack) {
+            setCommandResponse('✓ Command Acknowledged', 'ok');
+          } else if (data.prompt) {
+            setCommandResponse(`✗ ${data.prompt}`, 'error');
+          }
+
+          // Update telemetry
+          const status = data.status || data;
+          if (status) {
+            updateTelemetry(status);
+            
+            // Update ESP32 connection indicator
+            const motorLink = status.esp32 || {};
+            if (motorLink.mock) {
+              elements.esp32Status.textContent = 'Mock';
+              elements.esp32Indicator.className = 'connection-indicator connecting';
+            } else if (motorLink.connected) {
+              elements.esp32Status.textContent = 'Connected';
+              elements.esp32Indicator.className = 'connection-indicator connected';
+            } else {
+              elements.esp32Status.textContent = 'Disconnected';
+              elements.esp32Indicator.className = 'connection-indicator disconnected';
+            }
+          }
+        } catch (error) {
+          console.warn('Failed to parse WebSocket message', error);
+        }
+      });
+
+      socket.addEventListener('open', () => {
+        elements.wsStatus.textContent = 'Connected';
+        elements.wsIndicator.className = 'connection-indicator connected';
+        sendTeleop();
+      });
+
+      socket.addEventListener('close', () => {
+        elements.wsStatus.textContent = 'Disconnected';
+        elements.wsIndicator.className = 'connection-indicator disconnected';
+        pressedKeys.clear();
+        teleop = {linear: 0, angular: 0};
+        keyboardCommand = 'Stop';
+      });
+
+      socket.addEventListener('error', () => {
+        elements.wsStatus.textContent = 'Error';
+        elements.wsIndicator.className = 'connection-indicator disconnected';
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        if (event.repeat) return;
+        event.preventDefault();
+        pressedKeys.add(event.key);
+        updateTeleopFromKeys();
       });
 
       document.addEventListener('keyup', (event) => {
-        if (['ArrowUp', 'ArrowDown'].includes(event.key)) teleop.linear = 0.0;
-        if (['ArrowLeft', 'ArrowRight'].includes(event.key)) teleop.angular = 0.0;
+        if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+        if (!pressedKeys.has(event.key)) return;
+        pressedKeys.delete(event.key);
+        updateTeleopFromKeys();
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+          pressedKeys.clear();
+          teleop = {linear: 0, angular: 0};
+          sendTeleop();
+        }
+      });
+
+      window.addEventListener('blur', () => {
+        pressedKeys.clear();
+        teleop = {linear: 0, angular: 0};
         sendTeleop();
       });
 
-      document.getElementById('estop').addEventListener('click', () => fetch('/api/estop', {method: 'POST'}));
-      document.getElementById('clear-estop').addEventListener('click', () => fetch('/api/estop/clear', {method: 'POST'}));
-      document.getElementById('stow').addEventListener('click', () => fetch('/api/weeder/stow', {method: 'POST'}));
-      document.getElementById('auto').addEventListener('click', () => fetch('/api/weeder/auto', {method: 'POST'}));
+      async function postControl(path) {
+        try {
+          setCommandResponse('Sending command...', 'warning');
+          const res = await fetch(path, {method: 'POST'});
+          const data = await res.json();
+          
+          if (data.ok && data.ack) {
+            setCommandResponse('✓ Command Acknowledged', 'ok');
+            keyboardCommand = `${data.command.replace(/_/g, ' ')}`;
+            elements.uiCommand.textContent = keyboardCommand;
+          } else {
+            setCommandResponse(`✗ ${data.prompt || 'Command failed'}`, 'error');
+            elements.lastError.textContent = data.prompt || 'Unknown error';
+          }
+          
+          if (data.status) {
+            updateTelemetry(data.status);
+          } else {
+            const response = await fetch('/api/status');
+            updateTelemetry(await response.json());
+          }
+        } catch (error) {
+          setCommandResponse('✗ Error: ' + error.message, 'error');
+          elements.lastError.textContent = error.message;
+        }
+      }
+
+      document.getElementById('estop').addEventListener('click', () => postControl('/api/estop'));
+      document.getElementById('clear-estop').addEventListener('click', () => postControl('/api/estop/clear'));
+      document.getElementById('stow').addEventListener('click', () => postControl('/api/weeder/stow'));
+      document.getElementById('auto').addEventListener('click', () => postControl('/api/weeder/auto'));
+
+      // Continuous telemetry updates
+      setInterval(() => {
+        if (teleop.linear !== 0 || teleop.angular !== 0) {
+          transmitTeleop();
+        }
+      }, 500);
 
       setInterval(() => {
         fetch('/api/status')
           .then((res) => res.json())
-          .then((status) => {
-            stateNode.textContent = JSON.stringify(status, null, 2);
-          })
+          .then((status) => updateTelemetry(status))
           .catch((error) => console.warn(error));
-        sendTeleop();
-      }, 200);
+      }, 2000);
+
+      // Check for stale responses
+      setInterval(() => {
+        if (Date.now() - lastAckTime > 3000 && elements.esp32Response.textContent.includes('Waiting')) {
+          setCommandResponse('⏱ No response (timeout)', 'warning');
+        }
+      }, 1000);
     </script>
   </body>
 </html>

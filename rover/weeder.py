@@ -24,6 +24,7 @@ class WeederInputs:
     limit_down: bool | None
     estop: bool
     inhibit: bool
+    armed: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,22 +68,16 @@ class WeederController:
 
     def update(self, inputs: WeederInputs, dt: float) -> WeederCommand:
         if self.state == WeederState.FAULT:
-            return WeederCommand(state=self.state, rotate=0.0, lift=1)
+            return WeederCommand(state=self.state, rotate=0.0, lift=0)
 
-        if self.state == WeederState.CLEARING_JAM:
-            self.reverse_timer -= dt
-            if self.reverse_timer <= 0.0:
-                if self.retry_count >= self.cfg.jam_retry_limit:
-                    self.state = WeederState.FAULT
-                    return WeederCommand(state=self.state, rotate=0.0, lift=1)
-                self.state = WeederState.LOWERING
-                self.lift_timer = 0.0
-                self.jam_counter = 0.0
-                self.reverse_timer = 0.0
-            return WeederCommand(state=self.state, rotate=-self.cfg.work_speed, lift=0)
+        if not self.cfg.enabled or inputs.estop or not inputs.armed:
+            self.state = WeederState.STOWED
+            self.lift_timer = 0.0
+            self.jam_counter = 0.0
+            self.reverse_timer = 0.0
+            return WeederCommand(state=self.state, rotate=0.0, lift=0)
 
         blocked = self._blocked(inputs)
-
         if blocked:
             if self.state != WeederState.RAISING:
                 self.state = WeederState.RAISING
@@ -95,9 +90,21 @@ class WeederController:
                 self.lift_timer = 0.0
             return WeederCommand(
                 state=self.state,
-                rotate=0.4 * self.cfg.work_speed,
+                rotate=0.0,
                 lift=1,
             )
+
+        if self.state == WeederState.CLEARING_JAM:
+            self.reverse_timer -= dt
+            if self.reverse_timer <= 0.0:
+                if self.retry_count >= self.cfg.jam_retry_limit:
+                    self.state = WeederState.FAULT
+                    return WeederCommand(state=self.state, rotate=0.0, lift=1)
+                self.state = WeederState.LOWERING
+                self.lift_timer = 0.0
+                self.jam_counter = 0.0
+                self.reverse_timer = 0.0
+            return WeederCommand(state=self.state, rotate=-self.cfg.work_speed, lift=0)
 
         if self.state == WeederState.STOWED:
             self.state = WeederState.LOWERING
@@ -136,7 +143,7 @@ class WeederController:
             ):
                 self.state = WeederState.STOWED
                 self.lift_timer = 0.0
-            return WeederCommand(state=self.state, rotate=0.4 * self.cfg.work_speed, lift=1)
+            return WeederCommand(state=self.state, rotate=0.0, lift=1)
 
         return WeederCommand(state=self.state, rotate=0.0, lift=0)
 

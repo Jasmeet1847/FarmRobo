@@ -16,13 +16,25 @@ This project is built for a collaborator who is not expected to know electronics
 
 ## P0 execution
 
-Run the prototype with:
+Run the development server (mock motor link by default) with:
 
 ```bash
 python -m rover --config config/rover.yaml
 ```
 
-The server serves the dashboard and accepts keyboard teleop over a WebSocket. The mock motor link simulates the actuator travel and the soil-load increase without hardware.
+The server serves the dashboard and accepts keyboard teleoperation over a WebSocket. A background control loop keeps commands current and returns zero drive commands after the configured teleoperation timeout. Synchronous serial I/O runs in worker threads so it cannot block the async server event loop.
+
+The default configuration uses mock mode. Hardware serial mode must be deliberately enabled by setting `serial.mock: false`; it uses the configured port and baud rate. Automated tests use mock or fake serial devices and must never be used as hardware tests.
+
+## ESP32 serial protocol and safety
+
+The Raspberry Pi sends newline-terminated `D,left,right,@id`, `W,rotate,lift,@id`, and `E,0-or-1,@id` commands. The ESP32 replies `ACK,@id,D` (or `W`/`E`) when it accepts a command, or `ERR,@id,reason` when it rejects one. The Pi requires a matching ID and command type; telemetry received while waiting is retained. An ACK means the firmware accepted the command, not that hardware moved.
+
+`W,0,0,@id` is the only accepted weeder command in the current firmware. Any non-zero rotary or lift request is rejected because no physical weeder outputs are configured. The Pi also requires an explicit arm request and verified tool-output support before arming in hardware mode; mock mode may simulate it.
+
+The Pi ACK timeout is `serial.ack_timeout_s` (0.5 s by default), reconnect attempts are throttled by `serial.reconnect_interval_s` (1 s), and stale teleoperation is stopped after `serial.teleop_timeout_s` (1 s). The firmware watchdog timeout is 1500 ms and must remain consistent with `serial.watchdog_timeout_s`. Accepted drive and E-stop commands refresh the watchdog; weeder commands do not. On timeout, the firmware latches its emergency-stop state and calls the existing safe-output function. Only an explicit `E,0` clears that latch. A software stop is not a substitute for an independent physical emergency-stop circuit.
+
+The firmware still contains a prototype single-drive output path with unverified GPIO/driver assumptions, but `ENABLE_MOTOR_OUTPUTS` is hard-disabled pending hardware verification. Do not connect motors or treat this firmware as hardware-ready. Telemetry values are placeholders, not real sensor measurements.
 
 ## Status of claims
 
@@ -59,13 +71,12 @@ This list is deliberately explicit because the project requirements say to flag 
 ## Repository layout
 
 ```text
-config/rover.yaml
-firmware/esp32_motor_controller/esp32_motor_controller.ino
-rover/
-web/
-tests/
-docs/
-requirements.txt
-requirements-pi.txt
-pyproject.toml
+config/       runtime settings
+docs/         hardware mapping and communication protocol
+firmware/     ESP32 PlatformIO source
+rover/        Raspberry Pi Python application
+tests/        mock/fake-only automated tests
+web/          local control dashboard
 ```
+
+The current communication contract and watchdog behavior are documented in [docs/communication_protocol.md](docs/communication_protocol.md).

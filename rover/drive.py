@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 from rover.config import DriveConfig
@@ -14,6 +15,11 @@ class DriveCommand:
 
 
 def mix_drive(linear: float, angular: float, cfg: DriveConfig) -> DriveCommand:
+    if not math.isfinite(linear) or not math.isfinite(angular):
+        raise ValueError("Drive commands must be finite numbers")
+
+    linear = max(-cfg.max_linear, min(cfg.max_linear, float(linear)))
+    angular = max(-cfg.max_angular, min(cfg.max_angular, float(angular)))
     linear = 0.0 if abs(linear) < cfg.deadband else float(linear)
     angular = 0.0 if abs(angular) < cfg.deadband else float(angular)
 
